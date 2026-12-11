@@ -1,11 +1,12 @@
 import copy
 from dataclasses import dataclass
-from typing import List, Dict
+from typing import List, Dict, Tuple
 
 from algorithms.ai.priority_algorithm.priority.interfaces import Priority
 from algorithms.ai.priority_algorithm.scoring import (
     get_priority_satisfaction_array,
     get_multipliers,
+    get_satisfaction_ratio,
 )
 from algorithms.dataclasses.student import Student
 from algorithms.dataclasses.team import TeamShell
@@ -31,6 +32,7 @@ class PriorityTeamSet:
 
     def __post_init__(self):
         self.score = None  # not calculated yet
+        self.tiebreak_score = None  # not calculated yet
 
     def clone(self):
         # TODO: keep an eye on this copying properly
@@ -57,3 +59,22 @@ class PriorityTeamSet:
         )
         self.score = score
         return self.score
+
+    def calculate_tiebreak_score(
+        self,
+        weighted_priorities: List[Tuple[float, Priority]],
+        student_dict: Dict[int, Student],
+    ) -> float:
+        """
+        Secondary score that decides between team sets with the same score.
+        It reflects the weights of the options (e.g. preference_weight), see
+        weighted_priorities_from_weights() in priority_algorithm.py.
+        """
+        if self.tiebreak_score is not None:
+            return self.tiebreak_score
+
+        self.tiebreak_score = sum(
+            weight * get_satisfaction_ratio(self.priority_teams, priority, student_dict)
+            for weight, priority in weighted_priorities
+        )
+        return self.tiebreak_score
