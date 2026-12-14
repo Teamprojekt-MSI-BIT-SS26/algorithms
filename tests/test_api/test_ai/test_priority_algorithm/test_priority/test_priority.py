@@ -2,6 +2,7 @@ import copy
 import unittest
 from typing import List
 
+from algorithms.ai.interfaces.algorithm_options import PriorityAlgorithmOptions
 from algorithms.ai.priority_algorithm.priority.priority import (
     RequirementPriority,
     DiversityPriority,
@@ -547,6 +548,84 @@ class TestProjectPreferencePriority(unittest.TestCase):
         self.assertGreater(also_high_satisfaction, medium_satisfaction)
         self.assertGreater(medium_satisfaction, low_satisfaction)
         self.assertGreater(low_satisfaction, lowest_satisfaction)
+
+
+class TestPriorityEnumConversion(unittest.TestCase):
+    """Bug 5: JSON strings must become enum members, otherwise e.g. "exclude" acts like "include"."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.project_id = 100
+        cls.team_shell = TeamShell(_id=1, project_id=cls.project_id)
+        cls.student_first_choice = Student(_id=1, project_preferences=[cls.project_id])
+
+    def test_validate__converts_project_preference_direction_from_string(self):
+        include = ProjectPreferencePriority(
+            direction="include", max_project_preferences=3
+        )
+        exclude = ProjectPreferencePriority(
+            direction="exclude", max_project_preferences=3
+        )
+
+        self.assertEqual(PreferenceDirection.INCLUDE, include.direction)
+        self.assertEqual(PreferenceDirection.EXCLUDE, exclude.direction)
+        self.assertEqual(
+            1, include.satisfaction([self.student_first_choice], self.team_shell)
+        )
+        self.assertEqual(
+            0, exclude.satisfaction([self.student_first_choice], self.team_shell)
+        )
+
+    def test_parse_json__exclude_is_not_treated_like_include(self):
+        priority = PriorityAlgorithmOptions.parse_priority(
+            {
+                "priority_type": "project_preference",
+                "direction": "exclude",
+                "max_project_preferences": 3,
+            }
+        )
+
+        self.assertEqual(PreferenceDirection.EXCLUDE, priority.direction)
+        self.assertEqual(
+            0, priority.satisfaction([self.student_first_choice], self.team_shell)
+        )
+
+    def test_validate__converts_strategy_and_direction_from_string(self):
+        diversity = DiversityPriority(
+            attribute_id=1, strategy="concentrate", max_num_choices=2
+        )
+        tokenization = TokenizationPriority(
+            attribute_id=1,
+            strategy="diversify",
+            direction="min_of",
+            threshold=2,
+            value=1,
+        )
+
+        self.assertEqual(DiversifyType.CONCENTRATE, diversity.strategy)
+        self.assertEqual(DiversifyType.DIVERSIFY, tokenization.strategy)
+        self.assertEqual(TokenizationConstraintDirection.MIN_OF, tokenization.direction)
+
+    def test_validate__rejects_unknown_direction(self):
+        with self.assertRaises(ValueError):
+            ProjectPreferencePriority(direction="maybe", max_project_preferences=3)
+
+    def test_validate__rejects_max_project_preferences_of_zero(self):
+        with self.assertRaises(ValueError):
+            ProjectPreferencePriority(
+                direction=PreferenceDirection.INCLUDE, max_project_preferences=0
+            )
+
+    def test_satisfaction__stays_in_range_with_more_choices_than_max(self):
+        # the project is the 4th choice, but only 2 choices count
+        student = Student(_id=1, project_preferences=[1, 2, 3, self.project_id])
+        for direction in PreferenceDirection:
+            priority = ProjectPreferencePriority(
+                direction=direction, max_project_preferences=2
+            )
+            satisfaction = priority.satisfaction([student], self.team_shell)
+            self.assertGreaterEqual(satisfaction, 0)
+            self.assertLessEqual(satisfaction, 1)
 
 
 class TestSocialPriority(unittest.TestCase):

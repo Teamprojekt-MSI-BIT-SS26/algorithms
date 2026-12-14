@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from enum import Enum
+from typing import Any, Dict, List, Optional, Type, TypeVar
 
 from schema import And, Or, Schema, Optional as SchemaOptional
 
@@ -21,6 +22,19 @@ from algorithms.dataclasses.student import Student
 from algorithms.dataclasses.team import TeamShell
 from algorithms.utils.math import change_range
 
+E = TypeVar("E", bound=Enum)
+
+
+def _to_enum(enum_cls: Type[E], value: Any) -> E:
+    """
+    Converts a raw JSON value (e.g. "exclude") into its enum member.
+    Without this, comparisons like "exclude" == PreferenceDirection.EXCLUDE are False
+    and the priority silently behaves as if the default option was chosen.
+    """
+    if isinstance(value, enum_cls):
+        return value
+    return enum_cls(value)
+
 
 @dataclass
 class TokenizationPriority(Priority):
@@ -32,6 +46,8 @@ class TokenizationPriority(Priority):
 
     def validate(self):
         super().validate()
+        self.strategy = _to_enum(DiversifyType, self.strategy)
+        self.direction = _to_enum(TokenizationConstraintDirection, self.direction)
         if (
             self.direction == TokenizationConstraintDirection.MIN_OF
             and self.strategy == DiversifyType.DIVERSIFY
@@ -155,6 +171,7 @@ class DiversityPriority(Priority):
 
     def validate(self):
         super().validate()
+        self.strategy = _to_enum(DiversifyType, self.strategy)
         if self.strategy == DiversifyType.CONCENTRATE and not self.max_num_choices:
             raise ValueError(
                 "max_num_choices must be specified with strategy == CONCENTRATE and cannot be 0."
@@ -254,12 +271,19 @@ class ProjectPreferencePriority(Priority):
 
     def validate(self):
         super().validate()
+        self.direction = _to_enum(PreferenceDirection, self.direction)
+        if not self.max_project_preferences or self.max_project_preferences < 1:
+            raise ValueError("max_project_preferences must be greater than 0.")
 
     def satisfaction(self, students: List[Student], team_shell: TeamShell) -> float:
         max_satisfaction_score = len(students) * self.max_project_preferences
         satisfaction_score = 0
         for student in students:
-            for index, preference in enumerate(student.project_preferences):
+            # only the first max_project_preferences choices count, otherwise a choice
+            #   further down the list would lower the score below 0 (or above 1 with EXCLUDE)
+            for index, preference in enumerate(
+                student.project_preferences[: self.max_project_preferences]
+            ):
                 if preference == team_shell.project_id:
                     satisfaction_score += self.max_project_preferences - index
 
@@ -276,7 +300,8 @@ class ProjectPreferencePriority(Priority):
                 "direction": And(
                     str, Or(*[direction.value for direction in PreferenceDirection])
                 ),
-                "max_project_preferences": int,
+                # mirrors validate(), so 0 is rejected by the API validator
+                "max_project_preferences": And(int, lambda n: n > 0),
             }
         )
 

@@ -71,6 +71,12 @@ class WeightAlgorithmOptions(AlgorithmOptions):
     def validate(self):
         super().validate()
         try:
+            # accept the raw JSON values ("invert") as well as the enum members
+            self.friend_behaviour = RelationshipBehaviour(self.friend_behaviour)
+            self.enemy_behaviour = RelationshipBehaviour(self.enemy_behaviour)
+        except ValueError as error:
+            raise ValueError(f"Error while validating WeightAlgorithmOptions \n{error}")
+        try:
             Schema(int).validate(self.requirement_weight)
             Schema(int).validate(self.social_weight)
             Schema(int).validate(self.diversity_weight)
@@ -227,7 +233,9 @@ class PriorityAlgorithmOptions(WeightAlgorithmOptions):
             raise SchemaError("Priority type not supported.")
 
         # priority_type is not part of the per-type schema, so validate the remaining fields only
-        priority_fields = {k: v for k, v in priority_data.items() if k != "priority_type"}
+        priority_fields = {
+            k: v for k, v in priority_data.items() if k != "priority_type"
+        }
         priority_cls.get_schema().validate(priority_fields)
         return True
 

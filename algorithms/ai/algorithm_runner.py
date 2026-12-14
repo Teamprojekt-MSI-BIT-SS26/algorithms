@@ -17,10 +17,14 @@ from algorithms.ai.interfaces.algorithm_options import (
 from algorithms.ai.interfaces.team_generation_options import TeamGenerationOptions
 from algorithms.ai.priority_algorithm.priority_algorithm import PriorityAlgorithm
 from algorithms.ai.random_algorithm.random_algorithm import RandomAlgorithm
+from algorithms.ai.relationship_behaviour import (
+    apply_relationship_behaviour,
+    restore_original_students,
+)
 from algorithms.ai.social_algorithm.social_algorithm import SocialAlgorithm
 from algorithms.ai.weight_algorithm.weight_algorithm import WeightAlgorithm
 
-from algorithms.dataclasses.enums import AlgorithmType
+from algorithms.dataclasses.enums import AlgorithmType, RelationshipBehaviour
 from algorithms.dataclasses.student import Student
 from algorithms.dataclasses.team_set import TeamSet
 
@@ -50,9 +54,22 @@ class AlgorithmRunner:
             algorithm_config=self.algorithm_config,
         )
 
-        algorithm.prepare(students)
+        # friend/enemy switches (enforce, invert, ignore); RandomAlgorithmOptions has none
+        enforce = RelationshipBehaviour.ENFORCE
+        algorithm_students = apply_relationship_behaviour(
+            students,
+            friend_behaviour=getattr(
+                self.algorithm_options, "friend_behaviour", enforce
+            ),
+            enemy_behaviour=getattr(self.algorithm_options, "enemy_behaviour", enforce),
+        )
 
-        return algorithm.generate(students)
+        algorithm.prepare(algorithm_students)
+        team_set = algorithm.generate(algorithm_students)
+
+        if algorithm_students is not students:
+            team_set = restore_original_students(team_set, students)
+        return team_set
 
     @staticmethod
     def get_algorithm_from_type(algorithm_type: AlgorithmType):
