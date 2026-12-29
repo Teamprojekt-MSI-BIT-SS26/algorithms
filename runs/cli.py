@@ -79,7 +79,9 @@ def _build_config(algorithm_type: AlgorithmType, config_data: dict):
     if algorithm_type == AlgorithmType.SOCIAL:
         return SocialAlgorithmConfig()
     if algorithm_type == AlgorithmType.PRIORITY:
-        kwargs = {k: v for k, v in config_data.items() if k not in ("START_TYPE", "MUTATIONS")}
+        kwargs = {
+            k: v for k, v in config_data.items() if k not in ("START_TYPE", "MUTATIONS")
+        }
         if "START_TYPE" in config_data:
             kwargs["START_TYPE"] = PriorityAlgorithmStartType(config_data["START_TYPE"])
         return PriorityAlgorithmConfig(**kwargs)
@@ -135,7 +137,9 @@ def run(
         initial_teams=[],
     )
 
-    algorithm_options = _build_options(algorithm_type, params.get("algorithm_options", {}))
+    algorithm_options = _build_options(
+        algorithm_type, params.get("algorithm_options", {})
+    )
 
     algorithm_config = None
     if "algorithm_config" in params:
@@ -155,6 +159,7 @@ def run(
     unassigned = [s for s in students if not s.team]
     if unassigned:
         from algorithms.dataclasses.student.serializer import StudentSerializer
+
         serializer = StudentSerializer()
         output_dict["unassigned"] = [serializer.default(s) for s in unassigned]
 
