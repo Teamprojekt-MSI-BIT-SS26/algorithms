@@ -57,7 +57,9 @@ def get_students(csv_path: str) -> List[Student]:
     for row in rows:
         first, last = row["First_name"], row["Last_name"]
         sid = _make_id(first, last)
-        full_name = f"{re.sub(r'[^a-zA-Z0-9]', '', first)} {re.sub(r'[^a-zA-Z0-9]', '', last)}"
+        full_name = (
+            f"{re.sub(r'[^a-zA-Z0-9]', '', first)} {re.sub(r'[^a-zA-Z0-9]', '', last)}"
+        )
 
         relationships: Dict[int, Relationship] = {}
 

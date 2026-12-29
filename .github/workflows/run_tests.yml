@@ -1,61 +1,29 @@
-name: Run Tests
+name: CI
 
-on: [push]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ ubuntu-latest, windows-latest, macos-13 ]
-        python-version: [ "3.9" ]
-
+  ci:
+    name: ci
+    runs-on: ubuntu-24.04
+    # Same image as the Dockerfile, independent of the Python versions on the runner
+    container: python:3.9.20
     steps:
-      - uses: actions/checkout@v3
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
-        with:
-          python-version: ${{ matrix.python-version }}
+      - uses: actions/checkout@v4
+      - name: Allow git in the container
+        # Some tests read the current commit (GitPython), the checkout belongs to another user
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip && python -m pip install -r requirements.txt
-
-  lint:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: [ "3.9" ]
-
-    steps:
-      - uses: actions/checkout@v3
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip && python -m pip install black[jupyter]==23.7.0
-      - name: Lint with Black
-        run: |
-          python -m black . --check
-
-  test:
-    needs: lint
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.9", "3.10"]
-
-    steps:
-      - uses: actions/checkout@v3
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
-      - name: Run tests
-        run: |
-          python -m unittest discover tests
+        run: python -m pip install -r requirements.txt
+      - name: Format (Black)
+        run: python -m black . --check
+      - name: Tests
+        run: python -m unittest discover tests
